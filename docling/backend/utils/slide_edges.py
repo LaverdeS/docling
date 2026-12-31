@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 from typing import Final, Literal, Optional
 
@@ -22,7 +23,24 @@ EDGES_META_NAME: Final = "edges"
 # counted as skipped, not stored.
 MAX_EDGES_PER_SLIDE: Final = 1000
 
+# Many edges can repeat the text of one shape, so a long text is cut when printed.
+MAX_EDGE_TEXT_LENGTH: Final = 80
+
 EdgeDirection = Literal["none", "forward", "both"]
+
+_ARROWS: Final[dict[EdgeDirection, str]] = {"none": "—", "forward": "→", "both": "↔"}
+
+
+def _printable(text: str) -> str:
+    """Return the text of a shape on one line, cut and safe to put in Markdown.
+
+    docling-core escapes HTML in the text items of a Markdown export, but prints
+    a meta field as it is.
+    """
+    line = " ".join(text[:MAX_EDGE_TEXT_LENGTH].split())
+    if len(text) > MAX_EDGE_TEXT_LENGTH:
+        line += "…"
+    return html.escape(line, quote=False)
 
 
 class SlideEdge(BaseModel):
@@ -38,12 +56,22 @@ class SlideEdge(BaseModel):
     source_text: str
     target_text: str
 
+    def __str__(self) -> str:
+        return (
+            f"{_printable(self.source_text)} {_ARROWS[self.direction]} "
+            f"{_printable(self.target_text)}"
+        )
+
 
 class SlideEdges(BaseModel):
     """The edges of one slide, and the number of connectors that gave no edge."""
 
     edges: list[SlideEdge]
     skipped: int
+
+    def __str__(self) -> str:
+        """Return the edges as a Markdown list, which the exports print."""
+        return "\n".join(f"- {edge}" for edge in self.edges)
 
 
 @dataclass(frozen=True)
